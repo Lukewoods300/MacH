@@ -39,8 +39,8 @@ public final class SnapshotManager: Sendable {
     }
 
     public func compare(baseline: InspectionReport, current: InspectionReport) -> SnapshotDiff {
-        let baseAppMap = Dictionary(uniqueKeysWithValues: baseline.applications.map { ($0.path, $0) })
-        let currAppMap = Dictionary(uniqueKeysWithValues: current.applications.map { ($0.path, $0) })
+        let baseAppMap = Dictionary(baseline.applications.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let currAppMap = Dictionary(current.applications.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
 
         let addedApps = current.applications.filter { baseAppMap[$0.path] == nil }
         let removedApps = baseline.applications.filter { currAppMap[$0.path] == nil }
@@ -90,6 +90,24 @@ public final class SnapshotManager: Sendable {
             }
         }
 
+        var sectionChanges: [String] = []
+        let currListeners = Set(current.networkListeners.map { $0.id })
+        for listener in baseline.networkListeners where !currListeners.contains(listener.id) {
+            sectionChanges.append("- listener \(listener.id)")
+        }
+        let currExt = Set(current.browserExtensions.map { $0.id })
+        for item in baseline.browserExtensions where !currExt.contains(item.id) {
+            sectionChanges.append("- extension \(item.name) (\(item.browser))")
+        }
+        // Row-level diff of every stable inventory table present in both runs.
+        for section in current.sections where !section.volatile && section.unavailableReason == nil {
+            guard let old = baseline.section(section.key), old.unavailableReason == nil else { continue }
+            let before = Set(old.rows.map { $0.joined(separator: " | ") })
+            let after = Set(section.rows.map { $0.joined(separator: " | ") })
+            for row in before.subtracting(after).sorted() { sectionChanges.append("- [\(section.key)] \(row)") }
+            for row in after.subtracting(before).sorted() { sectionChanges.append("+ [\(section.key)] \(row)") }
+        }
+
         return SnapshotDiff(
             baselineTimestamp: baseline.generatedAt,
             currentTimestamp: current.generatedAt,
@@ -103,7 +121,8 @@ public final class SnapshotManager: Sendable {
             securityChanges: secChanges,
             addedHashedFiles: addedHashes,
             removedHashedFiles: removedHashes,
-            moduleAvailabilityNotes: availabilityNotes
+            moduleAvailabilityNotes: availabilityNotes,
+            sectionChanges: sectionChanges
         )
     }
 }

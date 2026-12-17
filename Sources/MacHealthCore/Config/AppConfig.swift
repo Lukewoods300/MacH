@@ -23,6 +23,18 @@ public struct AppConfig: Codable, Sendable {
         self.minecraftModsPath = minecraftModsPath
         self.largeFileThresholdMB = largeFileThresholdMB
     }
+
+    /// Missing keys fall back to defaults so an older config.json keeps its other settings.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppConfig()
+        enabledModules = try c.decodeIfPresent([ModuleID].self, forKey: .enabledModules) ?? d.enabledModules
+        maxTraversalDepth = try c.decodeIfPresent(Int.self, forKey: .maxTraversalDepth) ?? d.maxTraversalDepth
+        maxFilesPerDirectory = try c.decodeIfPresent(Int.self, forKey: .maxFilesPerDirectory) ?? d.maxFilesPerDirectory
+        commandTimeoutSeconds = try c.decodeIfPresent(Double.self, forKey: .commandTimeoutSeconds) ?? d.commandTimeoutSeconds
+        minecraftModsPath = try c.decodeIfPresent(String.self, forKey: .minecraftModsPath) ?? d.minecraftModsPath
+        largeFileThresholdMB = try c.decodeIfPresent(Int.self, forKey: .largeFileThresholdMB) ?? d.largeFileThresholdMB
+    }
 }
 
 public enum StorageError: Error, LocalizedError, Equatable {
@@ -80,6 +92,20 @@ public final class StorageManager: Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(config)
         try writeSafe(data: data, to: configURL, allowExplicitOverwrite: overwrite, explicitlySelected: false)
+    }
+
+    /// Per-install secret that keys redaction placeholders: stable across runs, not reversible
+    /// by anyone who only has the report.
+    public func redactionSalt() -> Data {
+        let url = baseDirectory.appendingPathComponent("redaction-salt", isDirectory: false)
+        if let existing = try? Data(contentsOf: url), existing.count >= 16 { return existing }
+        var generator = SystemRandomNumberGenerator()
+        let salt = Data((0..<32).map { _ in UInt8.random(in: 0...255, using: &generator) })
+        try? ensureDirectories()
+        if (try? salt.write(to: url, options: .atomic)) != nil {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        }
+        return salt
     }
 
     public func writeSafe(

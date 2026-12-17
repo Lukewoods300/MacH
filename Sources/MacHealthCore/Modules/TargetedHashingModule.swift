@@ -17,7 +17,7 @@ public struct TargetedHashingModule: InspectionModule {
         let fm = FileManager.default
         guard fm.fileExists(atPath: targetPath) else {
             hashReport.directoryExists = false
-            warnings.append("Target directory does not exist: \(targetPath)")
+            warnings.append("Target directory does not exist, nothing to hash.")
             report.targetedHashes = hashReport
             let durationMs = Int(Date().timeIntervalSince(start) * 1000)
             return ModuleExecutionResult(module: id, status: .skipped, durationMs: durationMs, warnings: warnings, errors: errors)
@@ -67,7 +67,7 @@ public struct TargetedHashingModule: InspectionModule {
             }
         }
 
-        hashReport.entries = entries.sorted { $0.filename.localizedCaseInsensitiveCompare($1.filename) == .orderedAscending }
+        hashReport.entries = entries.sorted { ($0.filename.lowercased(), $0.relativePath) < ($1.filename.lowercased(), $1.relativePath) }
         report.targetedHashes = hashReport
 
         let durationMs = Int(Date().timeIntervalSince(start) * 1000)

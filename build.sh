@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="$ROOT_DIR/build"
-SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
+SDK_PATH="${SDK_PATH:-$(xcrun --sdk macosx --show-sdk-path)}"
 TARGET="arm64-apple-macosx13.0"
 
 mkdir -p "$BUILD_DIR"
@@ -99,6 +99,12 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << 'PLIST'
 </dict>
 </plist>
 PLIST
+
+# Sign the bundle as a whole. Without this, only the linker's ad-hoc signature on the
+# executable exists and codesign reports "code has no resources but signature indicates
+# they must be present".
+codesign --force --sign - "$APP_BUNDLE/Contents/MacOS/libMacHealthCore.dylib"
+codesign --force --sign - "$APP_BUNDLE"
 
 echo "✔ Build complete:"
 echo "  - $BUILD_DIR/libMacHealthCore.dylib"
