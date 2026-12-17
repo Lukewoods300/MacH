@@ -33,7 +33,9 @@ struct CLI {
         let storage = StorageManager()
         let config = storage.loadConfig()
         let selectedModules = parseModules(args: args, defaultModules: config.enabledModules)
-        let aiReady = args.contains("--ai-ready")
+        // Reports are redacted unless raw output is explicitly requested.
+        let aiReady = !args.contains("--private")
+        let includeUserFolders = args.contains("--include-user-folders")
         let preview = args.contains("--preview")
         let overwrite = args.contains("--overwrite")
         let customOutput = valueAfter("--output", in: args)
@@ -44,7 +46,7 @@ struct CLI {
 
         let engine = InspectionEngine()
         let start = Date()
-        let rawReport = engine.runScan(selectedModules: selectedModules, context: InspectionContext(config: config)) { progress in
+        let rawReport = engine.runScan(selectedModules: selectedModules, context: InspectionContext(config: config, includeUserFolders: includeUserFolders)) { progress in
             if let res = progress.lastResult {
                 let bar = theme.progressBar(completed: progress.completedCount, total: progress.totalCount)
                 let badge = theme.statusBadge(res.status)
@@ -72,6 +74,8 @@ struct CLI {
         print(theme.titaniumGray("Applications:   ") + theme.phosphorWhite("\(finalReport.applications.count)"))
         print(theme.titaniumGray("Persistence:    ") + theme.phosphorWhite("\(finalReport.persistenceEntries.count)"))
         print(theme.titaniumGray("Findings:       ") + theme.safetyOrange("\(finalReport.findings.count)"))
+        print(theme.titaniumGray("Verdict:        ") + theme.safetyOrange(FindingsAnalyzer.verdict(for: finalReport)))
+        print(theme.titaniumGray("Report mode:    ") + theme.phosphorWhite(finalReport.mode))
 
         if preview {
             let aiReport = redactor.makeAIReadyReport(from: rawReport)
@@ -145,6 +149,8 @@ struct CLI {
             print(theme.safetyOrange("▸ Added Persist:    ") + theme.phosphorWhite("\(diff.addedPersistence.count)"))
             print(theme.safetyOrange("▸ Removed Persist:  ") + theme.phosphorWhite("\(diff.removedPersistence.count)"))
             print(theme.safetyOrange("▸ Security Changes: ") + theme.phosphorWhite("\(diff.securityChanges.count)"))
+            print(theme.safetyOrange("▸ Other Changes:    ") + theme.phosphorWhite("\(diff.sectionChanges.count)"))
+            for change in diff.sectionChanges { print("   \(change)") }
             for note in diff.moduleAvailabilityNotes {
                 print(theme.emberAmber("⚠ \(note)"))
             }
@@ -164,7 +170,7 @@ struct CLI {
         }
         do {
             let report = try manager.loadSnapshot(at: latest)
-            let aiReady = args.contains("--ai-ready")
+            let aiReady = !args.contains("--private")
             let outputReport = aiReady ? RedactionEngine().makeAIReadyReport(from: report) : report
             print(MarkdownReporter().render(report: outputReport))
         } catch {
@@ -178,14 +184,15 @@ struct CLI {
         print(theme.sectionHeader("Commands"))
         print("  \(theme.safetyOrange("mac-health scan"))                       Run all safe inspection modules")
         print("  \(theme.safetyOrange("mac-health scan --module <id>"))         Run specific module(s) (repeatable)")
-        print("  \(theme.safetyOrange("mac-health scan --ai-ready --preview"))  Generate redacted AI-ready report + preview")
+        print("  \(theme.safetyOrange("mac-health scan --preview"))             Generate redacted report + terminal preview")
+        print("  \(theme.safetyOrange("mac-health scan --private"))             Write an UNREDACTED report for your own use")
         print("  \(theme.safetyOrange("mac-health scan --output <path>"))       Write Markdown & JSON to explicit path")
         print("  \(theme.safetyOrange("mac-health compare"))                    Compare latest two historical snapshots")
-        print("  \(theme.safetyOrange("mac-health report [--ai-ready]"))        Print Markdown report from latest snapshot")
+        print("  \(theme.safetyOrange("mac-health report [--private]"))         Print Markdown report from latest snapshot")
         print("  \(theme.safetyOrange("mac-health help"))                       Show this help")
         print("")
         print(theme.titaniumGray("Available modules: ") + theme.emberAmber(ModuleID.allCases.map(\.rawValue).joined(separator: ", ")))
-        print(theme.titaniumGray("Flags: --no-color, --overwrite, --ai-ready, --preview"))
+        print(theme.titaniumGray("Flags: --no-color, --overwrite, --private, --ai-ready (default), --preview, --include-user-folders"))
     }
 
     private static func parseModules(args: [String], defaultModules: [ModuleID]) -> [ModuleID] {

@@ -303,6 +303,7 @@ struct ContentView: View {
                                     .font(.system(size: 12, weight: .bold, design: .monospaced))
                                     .foregroundColor(DorfColors.phosphorWhite)
                                 Spacer()
+                                DorfStatusPill(text: f.severity.rawValue, color: f.severity.rank <= 1 ? DorfColors.signalCrimson : DorfColors.emberAmber)
                                 DorfStatusPill(text: f.confidence.rawValue, color: DorfColors.safetyOrange)
                             }
                             Text(f.description)

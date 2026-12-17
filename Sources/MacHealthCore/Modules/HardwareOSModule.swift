@@ -7,94 +7,80 @@ public struct HardwareOSModule: InspectionModule {
     public func run(context: InspectionContext, report: inout InspectionReport) -> ModuleExecutionResult {
         let start = Date()
         var warnings: [String] = []
-        var errors: [String] = []
+        let probe = Probe(context: context)
 
         var info = MachineInfo()
         info.username = context.username
         info.homeDirectory = context.homeDirectory
         info.computerName = Host.current().localizedName ?? "Unavailable"
 
-        // sw_vers
-        if let res = safeExec(context, "/usr/bin/sw_vers", [], &warnings, &errors) {
-            for line in res.stdout.split(separator: "\n") {
+        func read(_ path: String, _ args: [String]) -> String? {
+            let result = probe.run(path, args)
+            if let reason = result.reason { warnings.append("\(result.command): unavailable: \(reason)") }
+            return result.output
+        }
+
+        if let output = read("/usr/bin/sw_vers", []) {
+            for line in output.split(separator: "\n") {
                 let parts = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
                 if parts.count == 2 {
                     if parts[0] == "ProductVersion" { info.macOSVersion = parts[1] }
                     if parts[0] == "BuildVersion" { info.macOSBuild = parts[1] }
                 }
             }
-            report.rawEvidence["sw_vers"] = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            report.rawEvidence["sw_vers"] = output
         }
+        if let output = read("/usr/bin/uname", ["-m"]), !output.isEmpty { info.architecture = output }
+        if let output = read("/usr/bin/uname", ["-r"]), !output.isEmpty { info.darwinKernel = output }
+        if let output = read("/usr/sbin/sysctl", ["-n", "hw.model"]), !output.isEmpty { info.modelIdentifier = output }
+        if let output = read("/usr/sbin/sysctl", ["-n", "machdep.cpu.brand_string"]), !output.isEmpty { info.chipOrProcessor = output }
+        if let output = read("/usr/sbin/sysctl", ["-n", "hw.ncpu"]), !output.isEmpty { info.cpuCoreCount = "\(output) logical cores" }
+        if let output = read("/usr/sbin/sysctl", ["-n", "hw.memsize"]), let bytes = Int64(output) {
+            info.physicalMemory = Format.gibibytes(bytes)
+        }
+        if let output = read("/usr/bin/uptime", []) { info.uptime = output }
 
-        // uname
-        if let res = safeExec(context, "/usr/bin/uname", ["-m"], &warnings, &errors) {
-            info.architecture = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        if let res = safeExec(context, "/usr/bin/uname", ["-r"], &warnings, &errors) {
-            info.darwinKernel = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-
-        // sysctl
-        if let res = safeExec(context, "/usr/sbin/sysctl", ["-n", "hw.model"], &warnings, &errors) {
-            let val = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !val.isEmpty { info.modelIdentifier = val }
-        }
-        if let res = safeExec(context, "/usr/sbin/sysctl", ["-n", "machdep.cpu.brand_string"], &warnings, &errors) {
-            let val = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !val.isEmpty { info.chipOrProcessor = val }
-        }
-        if let res = safeExec(context, "/usr/sbin/sysctl", ["-n", "hw.ncpu"], &warnings, &errors) {
-            let val = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !val.isEmpty { info.cpuCoreCount = "\(val) logical cores" }
-        }
-        if let res = safeExec(context, "/usr/sbin/sysctl", ["-n", "hw.memsize"], &warnings, &errors),
-           let bytes = Int64(res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) {
-            let gb = Double(bytes) / (1024.0 * 1024.0 * 1024.0)
-            info.physicalMemory = String(format: "%.0f GB", gb)
-        }
-
-        // uptime
-        if let res = safeExec(context, "/usr/bin/uptime", [], &warnings, &errors) {
-            info.uptime = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-
-        // df -h
-        if let res = safeExec(context, "/bin/df", ["-h", "/"], &warnings, &errors) {
-            let lines = res.stdout.split(separator: "\n").map(String.init)
-            info.diskUsageSummary = lines
-            if lines.count >= 2 {
-                info.bootVolume = lines[1]
+        let hardware = probe.systemProfiler(["SPHardwareDataType"])
+        if let entry = (hardware.root["SPHardwareDataType"] as? [[String: Any]])?.first {
+            info.modelName = entry["machine_name"] as? String
+            // Identifiers are registered for scrubbing and never written into the report body.
+            for (key, kind) in [("serial_number", "SERIAL"), ("platform_UUID", "UUID"), ("provisioning_UDID", "UUID")] {
+                if let value = entry[key] as? String {
+                    report.sensitiveValues.append(SensitiveValue(kind: kind, value: value))
+                }
             }
+            var rows: [[String]] = []
+            for (key, label) in [("number_processors", "CPU cores (total:performance:efficiency)"),
+                                 ("boot_rom_version", "Firmware version"),
+                                 ("os_loader_version", "OS loader version"),
+                                 ("activation_lock_status", "Activation Lock")] {
+                if let value = entry[key] as? String {
+                    rows.append([label, value.replacingOccurrences(of: "proc ", with: "")])
+                }
+            }
+            report.sections.append(DataSection(key: "hardware.details", module: id, title: "Hardware details",
+                                               columns: ["Property", "Value"], rows: rows, sources: [hardware.command]))
+        } else {
+            warnings.append("\(hardware.command): unavailable: \(hardware.reason ?? "no hardware record")")
         }
 
-        // osquery availability check
-        do {
-            let osq = try context.runner.runOsquery(queryID: .osqueryVersion, timeoutSeconds: context.config.commandTimeoutSeconds)
-            if osq.exitCode == 0, !osq.stdout.isEmpty {
-                info.osqueryAvailable = true
-                info.osqueryVersion = osq.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-        } catch {
-            info.osqueryAvailable = false
-            warnings.append("osqueryi not available or failed; native fallbacks will be used.")
+        // The sealed system volume reports almost nothing used; the Data volume is the one that fills.
+        let dataVolume = URL(fileURLWithPath: "/System/Volumes/Data")
+        if let values = try? dataVolume.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityKey]),
+           let total = values.volumeTotalCapacity, let free = values.volumeAvailableCapacity {
+            info.bootVolume = "\(Format.bytes(Int64(free))) free of \(Format.bytes(Int64(total))) (Data volume)"
+            info.diskUsageSummary = [info.bootVolume]
+        }
+
+        // osquery is optional; its absence is normal and not a warning.
+        if let osquery = try? context.runner.runOsquery(queryID: .osqueryVersion, timeoutSeconds: context.config.commandTimeoutSeconds),
+           osquery.exitCode == 0, !osquery.stdout.isEmpty {
+            info.osqueryAvailable = true
+            info.osqueryVersion = osquery.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
         report.machineInfo = info
         let durationMs = Int(Date().timeIntervalSince(start) * 1000)
-        let status: ModuleStatus = errors.isEmpty ? (warnings.isEmpty ? .completed : .partial) : .partial
-        return ModuleExecutionResult(module: id, status: status, durationMs: durationMs, warnings: warnings, errors: errors)
-    }
-
-    private func safeExec(_ context: InspectionContext, _ path: String, _ args: [String], _ warnings: inout [String], _ errors: inout [String]) -> CommandOutput? {
-        do {
-            let out = try context.runner.run(executablePath: path, arguments: args, timeoutSeconds: context.config.commandTimeoutSeconds)
-            if out.timedOut {
-                warnings.append("Timed out: \(path) \(args.joined(separator: " "))")
-            }
-            return out
-        } catch {
-            errors.append("\(path): \(error.localizedDescription)")
-            return nil
-        }
+        return ModuleExecutionResult(module: id, status: warnings.isEmpty ? .completed : .partial, durationMs: durationMs, warnings: warnings)
     }
 }

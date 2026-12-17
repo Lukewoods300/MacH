@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, "feat/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: swift --version && xcrun --show-sdk-version
+      - name: Build (deployment target macOS 13)
+        run: .github/scripts/run-annotated.sh ./build.sh
+      - name: Tests (no XCTest)
+        run: .github/scripts/run-annotated.sh ./test.sh
+      - name: SwiftPM build
+        run: .github/scripts/run-annotated.sh swift build
+      - name: Smoke scan and leak check
+        run: |
+          .github/scripts/run-annotated.sh ./build/mac-health scan --no-color --output "$RUNNER_TEMP/smoke"
+          codesign --verify --strict build/MacHealthViewer.app
+          if grep -nE "/Users/$USER|$(scutil --get LocalHostName)" "$RUNNER_TEMP/smoke.md" "$RUNNER_TEMP/smoke.json"; then
+            echo "::error::Redacted report contains the account or host name"
+            exit 1
+          fi
+
+  # TEMPORARY: exports rendered examples and a smoke report through annotations.
+  export:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Render examples and smoke report
+        run: |
+          set -e
+          pack() { gzip -9c "$1" | base64 | tr -d '\n'; }
+          old="$RUNNER_TEMP/old"; mkdir -p "$old"
+          for f in Models/InspectionModels Reporting/MarkdownReporter Security/RedactionEngine; do
+            git show "origin/main:Sources/MacHealthCore/$f.swift" > "$old/$(basename $f).swift"
+          done
+          cp .github/tmp/before.swift "$old/main.swift"
+          swiftc -o "$old/before" "$old"/*.swift
+          "$old/before" > "$RUNNER_TEMP/before.md"
+          echo "::notice title=before::$(pack "$RUNNER_TEMP/before.md")"
+          MACH_WRITE_EXAMPLE="$RUNNER_TEMP/after.md" ./test.sh
+          echo "::notice title=after::$(pack "$RUNNER_TEMP/after.md")"
+          ./build/mac-health scan --no-color --output "$RUNNER_TEMP/smoke" > /dev/null
+          echo "::notice title=smoke::$(pack "$RUNNER_TEMP/smoke.md")"
+
+  # CLT 14.x and Swift 5.9.2 are what the target machine can have; reject newer syntax.
+  syntax:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        swift: ["5.7.2", "5.9.2"]
+    container: swift:${{ matrix.swift }}-jammy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse all sources
+        run: .github/scripts/run-annotated.sh bash -c 'swiftc -parse $(find Sources Tests -name "*.swift")'
