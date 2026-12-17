@@ -202,7 +202,7 @@ public struct MarkdownReporter {
             }
             table(["Name", "Version", "Bundle ID", "Architecture", "Source", "Signature", "Gatekeeper", "Team ID", "Path if not /Applications/<Name>.app"], rows, &out)
         }
-        source(["Info.plist and Mach-O header", "codesign -dv --verbose=4", "codesign --verify --strict", "spctl -a -t exec -vv"], &out)
+        source(["Info.plist and Mach-O header", "codesign -dv --verbose=4", "codesign --verify", "spctl -a -t exec -vv"], &out)
         out.append("")
 
         var signers: [String: String] = [:]

@@ -87,10 +87,12 @@ public struct FindingsAnalyzer {
         let grants = (report.section("security.privacyGrants")?.records ?? [])
             .filter { sensitive.contains($0["Service"] ?? "") && $0["Decision"] == "allowed" }
             .map { "\($0["Client"] ?? "?") (\($0["Service"] ?? "?"))" }
-        if !grants.isEmpty {
+        // The user and system databases can both hold the same grant.
+        let unique = Array(Set(grants)).sorted()
+        if !unique.isEmpty {
             out.append(finding("SEC-TCC-001", .info, .security, "Apps holding high-impact privacy permissions",
                                means: "These can read all files, control the computer, or record input or screen.",
-                               evidence: list(grants, limit: 15), source: "TCC.db", subject: "Privacy grants"))
+                               evidence: list(unique, limit: 15), source: "TCC.db", subject: "Privacy grants"))
         }
         return out
     }
@@ -113,7 +115,7 @@ public struct FindingsAnalyzer {
             out.append(finding("SIG-001", .high, .signing, "\(failed.count) application(s) fail code signature verification",
                                means: "Files inside the bundle differ from what the developer signed. Self-updating apps and games can cause this, and so can tampering or damage.",
                                evidence: list(failed.map { "\($0.appName): \($0.errorDetail?.split(separator: "\n").first.map(String.init) ?? "verify failed")" }),
-                               source: "/usr/bin/codesign --verify --strict", subject: list(failed.map(\.path)),
+                               source: "/usr/bin/codesign --verify", subject: list(failed.map(\.path)),
                                next: "Reinstall from the vendor if the change is unexpected."))
         }
         let unsigned = report.signatures.filter { $0.verificationStatus == "Unsigned" }
@@ -292,8 +294,11 @@ public struct FindingsAnalyzer {
                                    means: "Based on the last cached check.", evidence: value,
                                    source: "com.apple.SoftwareUpdate.plist", subject: "Software Update"))
             }
-            if value == "no" && (setting.contains("security responses") || setting.contains("XProtect") || setting.hasPrefix("Check for")) {
-                out.append(finding("UPD-002 \(setting)", .medium, .backup, "Automatic setting is off: \(setting)",
+            let watched = ["Check for updates automatically": "UPD-002",
+                           "Install security responses automatically": "UPD-003",
+                           "Install XProtect and config data automatically": "UPD-004"]
+            if value == "no", let id = watched[setting] {
+                out.append(finding(id, .medium, .backup, "Automatic setting is off: \(setting)",
                                    means: "Security content can fall behind without notice.", evidence: "\(setting) = no",
                                    source: "com.apple.SoftwareUpdate.plist", subject: "Software Update"))
             }

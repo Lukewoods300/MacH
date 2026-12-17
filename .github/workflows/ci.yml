@@ -40,7 +40,12 @@ jobs:
       - name: Render examples and smoke report
         run: |
           set -e
-          pack() { gzip -9c "$1" | base64 | tr -d '\n'; }
+          # Annotation messages are capped near 4 KB, so large files go out in numbered parts.
+          emit() {
+            gzip -9c "$2" | base64 | tr -d '\n' | fold -w 3900 > "$RUNNER_TEMP/parts"
+            local i=10
+            while IFS= read -r line || [ -n "$line" ]; do echo "::notice title=$1-$i::$line"; i=$((i+1)); done < "$RUNNER_TEMP/parts"
+          }
           old="$RUNNER_TEMP/old"; mkdir -p "$old"
           for f in Models/InspectionModels Reporting/MarkdownReporter Security/RedactionEngine; do
             git show "origin/main:Sources/MacHealthCore/$f.swift" > "$old/$(basename $f).swift"
@@ -48,11 +53,22 @@ jobs:
           cp .github/tmp/before.swift "$old/main.swift"
           swiftc -o "$old/before" "$old"/*.swift
           "$old/before" > "$RUNNER_TEMP/before.md"
-          echo "::notice title=before::$(pack "$RUNNER_TEMP/before.md")"
+          emit before "$RUNNER_TEMP/before.md"
           MACH_WRITE_EXAMPLE="$RUNNER_TEMP/after.md" ./test.sh
-          echo "::notice title=after::$(pack "$RUNNER_TEMP/after.md")"
+          emit after "$RUNNER_TEMP/after.md"
+
+  export-smoke:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Smoke report
+        run: |
+          set -e
+          ./build.sh > /dev/null
           ./build/mac-health scan --no-color --output "$RUNNER_TEMP/smoke" > /dev/null
-          echo "::notice title=smoke::$(pack "$RUNNER_TEMP/smoke.md")"
+          gzip -9c "$RUNNER_TEMP/smoke.md" | base64 | tr -d '\n' | fold -w 3900 > "$RUNNER_TEMP/parts"
+          i=10
+          while IFS= read -r line || [ -n "$line" ]; do echo "::notice title=smoke-$i::$line"; i=$((i+1)); done < "$RUNNER_TEMP/parts"
 
   # CLT 14.x and Swift 5.9.2 are what the target machine can have; reject newer syntax.
   syntax:
@@ -65,4 +81,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Parse all sources
-        run: .github/scripts/run-annotated.sh bash -c 'swiftc -parse $(find Sources Tests -name "*.swift")'
+        # One file per invocation: the CLI and viewer both have a main.swift.
+        run: .github/scripts/run-annotated.sh bash -c 'rc=0; for f in $(find Sources Tests -name "*.swift"); do swiftc -parse "$f" || rc=1; done; exit $rc'

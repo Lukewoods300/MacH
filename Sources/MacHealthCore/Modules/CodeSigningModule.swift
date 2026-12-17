@@ -63,12 +63,17 @@ public struct CodeSigningModule: InspectionModule {
         } else if display.output == nil || display.exitCode != 0 {
             detail = display.reason ?? text
         } else {
-            let verify = probe.run("/usr/bin/codesign", ["--verify", "--strict", app.path], timeout: 30, acceptNonZero: true)
+            // No --strict: it rejects harmless Finder attributes that browsers commonly carry.
+            let verify = probe.run("/usr/bin/codesign", ["--verify", app.path], timeout: 30, acceptNonZero: true)
             if verify.output == nil {
                 status = "Signed (not verified)"
                 detail = verify.reason
             } else if verify.exitCode == 0 {
                 status = adhoc ? "Ad-hoc" : "Valid"
+            } else if adhoc && (verify.output ?? "").contains("code has no resources") {
+                // A linker-signed executable in an unsealed bundle: a build shortcut, not a modification.
+                status = "Ad-hoc"
+                detail = "bundle resources are not sealed (linker signature only)"
             } else {
                 status = "Failed"
                 detail = verify.output
