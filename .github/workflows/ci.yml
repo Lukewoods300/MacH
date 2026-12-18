@@ -30,46 +30,6 @@ jobs:
             exit 1
           fi
 
-  # TEMPORARY: exports rendered examples and a smoke report through annotations.
-  export:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Render examples and smoke report
-        run: |
-          set -e
-          # Annotation messages are capped near 4 KB, so large files go out in numbered parts.
-          emit() {
-            gzip -9c "$2" | base64 | tr -d '\n' | fold -w 3900 > "$RUNNER_TEMP/parts"
-            local i=10
-            while IFS= read -r line || [ -n "$line" ]; do echo "::notice title=$1-$i::$line"; i=$((i+1)); done < "$RUNNER_TEMP/parts"
-          }
-          old="$RUNNER_TEMP/old"; mkdir -p "$old"
-          for f in Models/InspectionModels Reporting/MarkdownReporter Security/RedactionEngine; do
-            git show "origin/main:Sources/MacHealthCore/$f.swift" > "$old/$(basename $f).swift"
-          done
-          cp .github/tmp/before.swift "$old/main.swift"
-          swiftc -o "$old/before" "$old"/*.swift
-          "$old/before" > "$RUNNER_TEMP/before.md"
-          emit before "$RUNNER_TEMP/before.md"
-          MACH_WRITE_EXAMPLE="$RUNNER_TEMP/after.md" ./test.sh
-          emit after "$RUNNER_TEMP/after.md"
-
-  export-smoke:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Smoke report
-        run: |
-          set -e
-          ./build.sh > /dev/null
-          ./build/mac-health scan --no-color --output "$RUNNER_TEMP/smoke" > /dev/null
-          gzip -9c "$RUNNER_TEMP/smoke.md" | base64 | tr -d '\n' | fold -w 3900 > "$RUNNER_TEMP/parts"
-          i=10
-          while IFS= read -r line || [ -n "$line" ]; do echo "::notice title=smoke-$i::$line"; i=$((i+1)); done < "$RUNNER_TEMP/parts"
-
   # CLT 14.x and Swift 5.9.2 are what the target machine can have; reject newer syntax.
   syntax:
     runs-on: ubuntu-latest
