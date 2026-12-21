@@ -159,7 +159,8 @@ public final class RedactionEngine: Sendable {
             output = output.replacingOccurrences(
                 of: "/Volumes/" + volume, with: "/Volumes/" + placeholder("VOLUME", volume), options: .caseInsensitive)
         }
-        output = replacingMatches(output, "/Volumes/(?!Macintosh HD(?![^/]))[^/<\\n\"`|:,;]+") {
+        // The lookbehind leaves system paths such as /System/Volumes/Data alone.
+        output = replacingMatches(output, "(?<![A-Za-z0-9_\\-])/Volumes/(?!Macintosh HD(?![^/]))[^/<\\n\"`|:,;]+") {
             "/Volumes/" + self.placeholder("VOLUME", String($0.dropFirst("/Volumes/".count)))
         }
 
