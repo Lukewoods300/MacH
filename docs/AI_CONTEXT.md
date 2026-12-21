@@ -51,3 +51,49 @@ The project also has a CLI and a native SwiftUI viewer. Confirm current targets 
 
 ## Agent task protocol
 Before editing, state the data collected, privilege boundary, subprocesses, storage effects, redaction path, and relevant tests. After editing, report whether security boundaries changed, what tests prove, what remains unverified, and whether `SECURITY_AUDIT.md` needs revision.
+
+## Implementation map (verified repository paths)
+
+Status labels: **VERIFIED** means the path exists in the inspected branch. This is a path-level inventory; verify actual call flow and security behavior in source before asserting guarantees.
+
+| Layer | Paths | Agent guidance |
+|---|---|---|
+| Package/build | `Package.swift`, `build.sh`, `test.sh` | Confirm target membership, platform, build flags, and actual test invocation. |
+| CLI entry | `Sources/mac-health/main.swift` | Trace argument parsing, configuration, orchestration, output selection, and exit behavior. |
+| Native viewer | `Sources/MacHealthViewer/main.swift`, `DorfDesignSystem.swift` | Keep viewer behavior separate from collection/security guarantees. |
+| Inspection orchestration | `Sources/MacHealthCore/Engine/InspectionEngine.swift` | Trace module registration/order, error and partial-result handling, and normalization. |
+| Inspection modules | `Sources/MacHealthCore/Modules/` | Includes hardware/OS, application/file inventory, browser extensions, backup, code signing, dev environment, diagnostics, network exposure, performance, peripherals, persistence, security posture, storage health, targeted hashing, parsers, and shared inspection/probe abstractions. |
+| Execution boundary | `Sources/MacHealthCore/Security/SafeRunner.swift` | Security-sensitive. Verify executable allowlist, argument handling, timeout, output caps, and failure behavior. |
+| Redaction | `Sources/MacHealthCore/Security/RedactionEngine.swift` | Trace exactly where redaction occurs for every output path; heuristic redaction is not a guarantee. |
+| Models/config | `Sources/MacHealthCore/Models/InspectionModels.swift`, `Config/AppConfig.swift` | Trace data shape, sensitivity classification, defaults, and configuration propagation. |
+| Analysis | `Sources/MacHealthCore/Analysis/FindingsAnalyzer.swift` | Separate derived findings from raw inspection evidence. |
+| Reports | `Sources/MacHealthCore/Reporting/MarkdownReporter.swift`, `JSONReporter.swift` | Confirm redaction ordering and serialization behavior for both formats. |
+| Snapshots | `Sources/MacHealthCore/Snapshots/SnapshotManager.swift` | Inspect persistence paths, schema/versioning, comparison semantics, and redaction. |
+| Tests | `Tests/MacHealthTests/Fixture.swift`, `Tests/MacHealthTests/main.swift` | Use synthetic fixtures and inspect output before sharing. |
+
+### Main data path to trace
+
+CLI/viewer configuration → InspectionEngine → selected modules/probes → normalized inspection models → findings analysis → redaction → Markdown/JSON reporting and/or snapshot persistence/comparison. Confirm exact ordering and whether snapshot storage intentionally differs from shareable report output by reading implementation.
+
+### Security boundary registry
+
+| Boundary | Primary source | Required negative tests / review |
+|---|---|---|
+| Process execution | `Security/SafeRunner.swift`, module call sites | Reject unapproved executable/arguments; enforce timeout and output limits; no shell interpolation |
+| Collection scope | `Modules/*.swift`, `Config/AppConfig.swift` | No unexpected privileged collection; handle unavailable/permission-limited data honestly |
+| Filesystem writes | `Snapshots/SnapshotManager.swift`, config and output code | Block protected paths; enforce explicit destination rules; avoid overwrites outside approved scope |
+| Redaction | `Security/RedactionEngine.swift`, reporters and snapshot paths | Test synthetic identifiers, paths, tokens, hostnames, and unusual formats; verify all shareable output routes |
+| Network isolation | package/source imports and module call sites | Do not infer “no network” from one file; inspect every network-capable dependency and path |
+| Report claims | models, analyzer, reporters, LIMITATIONS and SECURITY_AUDIT docs | No malware-free or complete-coverage claims; represent partial visibility and unavailable probes |
+
+### Change-impact map
+
+| Change | Inspect together |
+|---|---|
+| New/changed inspection module | module protocol, InspectionEngine registration, models, SafeRunner/probes, tests, report output |
+| Command/query behavior | SafeRunner, exact module call sites, allowlist/query definitions, timeout/output tests |
+| Redaction behavior | RedactionEngine, both reporters, snapshot path, security audit, synthetic fixtures |
+| Snapshot behavior | SnapshotManager, models/schema, output paths, redaction, comparison tests |
+| Security claims or permissions | source + `docs/SECURITY_AUDIT.md` + `docs/LIMITATIONS.md` |
+
+Do not treat the module inventory as proof that every module is enabled, succeeds, or has full visibility on every machine. Report permission and platform limitations explicitly.
