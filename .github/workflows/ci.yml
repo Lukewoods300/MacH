@@ -21,6 +21,10 @@ jobs:
         run: .github/scripts/run-annotated.sh ./test.sh
       - name: SwiftPM build
         run: .github/scripts/run-annotated.sh swift build
+      - name: SwiftPM tests
+        run: .github/scripts/run-annotated.sh swift run MacHealthTests
+      - name: Release packaging
+        run: .github/scripts/run-annotated.sh ./package.sh
       - name: Smoke scan and leak check
         run: |
           .github/scripts/run-annotated.sh ./build/mac-health scan --no-color --output "$RUNNER_TEMP/smoke"

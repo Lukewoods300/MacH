@@ -473,7 +473,7 @@ public struct TargetedHashReport: Codable, Sendable {
 
 public struct InspectionReport: Codable, Sendable {
     public var reportVersion: String = "2.0.0"
-    public var toolVersion: String = "1.1.0"
+    public var toolVersion: String = "1.2.0"
     public var generatedAt: String
     public var mode: String // "private" or "ai-ready"
     public var moduleResults: [ModuleExecutionResult] = []

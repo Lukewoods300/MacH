@@ -21,7 +21,7 @@ MacH inspects the machine across hardware/OS, installed applications, browser ex
 ./test.sh
 ```
 
-Or with SwiftPM directly: `swift build` / `swift test`.
+Or with SwiftPM directly: `swift build` / `swift run MacHealthTests`. The tests are a plain executable, so `swift test` does not run them.
 
 ## Docs
 
@@ -31,3 +31,7 @@ Or with SwiftPM directly: `swift build` / `swift test`.
 - [Security audit](docs/SECURITY_AUDIT.md)
 
 Personal project, in active use.
+
+## License
+
+[MIT](LICENSE)

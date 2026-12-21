@@ -24,9 +24,11 @@ let package = Package(
             name: "MacHealthViewer",
             dependencies: ["MacHealthCore"]
         ),
-        .testTarget(
+        // A plain executable, because Command Line Tools installs have no XCTest.
+        .executableTarget(
             name: "MacHealthTests",
-            dependencies: ["MacHealthCore"]
+            dependencies: ["MacHealthCore"],
+            path: "Tests/MacHealthTests"
         )
     ]
 )

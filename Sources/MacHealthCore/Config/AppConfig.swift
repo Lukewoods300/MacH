@@ -2,7 +2,6 @@ import Foundation
 
 public struct AppConfig: Codable, Sendable {
     public var enabledModules: [ModuleID]
-    public var maxTraversalDepth: Int
     public var maxFilesPerDirectory: Int
     public var commandTimeoutSeconds: Double
     public var minecraftModsPath: String
@@ -10,14 +9,12 @@ public struct AppConfig: Codable, Sendable {
 
     public init(
         enabledModules: [ModuleID] = ModuleID.defaultModules,
-        maxTraversalDepth: Int = 3,
         maxFilesPerDirectory: Int = 2000,
         commandTimeoutSeconds: Double = 8.0,
         minecraftModsPath: String = "\(NSHomeDirectory())/Library/Application Support/minecraft/mods",
         largeFileThresholdMB: Int = 250
     ) {
         self.enabledModules = enabledModules
-        self.maxTraversalDepth = maxTraversalDepth
         self.maxFilesPerDirectory = maxFilesPerDirectory
         self.commandTimeoutSeconds = commandTimeoutSeconds
         self.minecraftModsPath = minecraftModsPath
@@ -29,7 +26,6 @@ public struct AppConfig: Codable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppConfig()
         enabledModules = try c.decodeIfPresent([ModuleID].self, forKey: .enabledModules) ?? d.enabledModules
-        maxTraversalDepth = try c.decodeIfPresent(Int.self, forKey: .maxTraversalDepth) ?? d.maxTraversalDepth
         maxFilesPerDirectory = try c.decodeIfPresent(Int.self, forKey: .maxFilesPerDirectory) ?? d.maxFilesPerDirectory
         commandTimeoutSeconds = try c.decodeIfPresent(Double.self, forKey: .commandTimeoutSeconds) ?? d.commandTimeoutSeconds
         minecraftModsPath = try c.decodeIfPresent(String.self, forKey: .minecraftModsPath) ?? d.minecraftModsPath

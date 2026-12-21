@@ -38,6 +38,14 @@ public final class SnapshotManager: Sendable {
         return try JSONDecoder().decode(InspectionReport.self, from: data)
     }
 
+    /// Compares two snapshots, redacting both first when a redactor is given.
+    /// Placeholders are stable, so an unchanged value does not show up as a change.
+    public func compare(baseline: InspectionReport, current: InspectionReport, redactedBy redactor: RedactionEngine?) -> SnapshotDiff {
+        guard let redactor = redactor else { return compare(baseline: baseline, current: current) }
+        return compare(baseline: redactor.makeAIReadyReport(from: baseline),
+                       current: redactor.makeAIReadyReport(from: current))
+    }
+
     public func compare(baseline: InspectionReport, current: InspectionReport) -> SnapshotDiff {
         let baseAppMap = Dictionary(baseline.applications.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         let currAppMap = Dictionary(current.applications.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
