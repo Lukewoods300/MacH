@@ -16,7 +16,7 @@ struct CLI {
         case "scan":
             runScan(args: args, theme: theme)
         case "compare":
-            runCompare(theme: theme)
+            runCompare(args: args, theme: theme)
         case "report":
             runReport(args: args, theme: theme)
         case "help":
@@ -121,7 +121,7 @@ struct CLI {
         }
     }
 
-    private static func runCompare(theme: DorfTheme) {
+    private static func runCompare(args: [String], theme: DorfTheme) {
         print(theme.banner())
         let manager = SnapshotManager()
         let snapshots = manager.listSnapshots()
@@ -134,7 +134,8 @@ struct CLI {
         do {
             let base = try manager.loadSnapshot(at: baselineURL)
             let curr = try manager.loadSnapshot(at: currentURL)
-            let diff = manager.compare(baseline: base, current: curr)
+            let redactor = args.contains("--private") ? nil : RedactionEngine()
+            let diff = manager.compare(baseline: base, current: curr, redactedBy: redactor)
 
             print(theme.sectionHeader("Snapshot Comparison"))
             print(theme.titaniumGray("Baseline: ") + theme.phosphorWhite(baselineURL.lastPathComponent))
@@ -187,7 +188,7 @@ struct CLI {
         print("  \(theme.safetyOrange("mac-health scan --preview"))             Generate redacted report + terminal preview")
         print("  \(theme.safetyOrange("mac-health scan --private"))             Write an UNREDACTED report for your own use")
         print("  \(theme.safetyOrange("mac-health scan --output <path>"))       Write Markdown & JSON to explicit path")
-        print("  \(theme.safetyOrange("mac-health compare"))                    Compare latest two historical snapshots")
+        print("  \(theme.safetyOrange("mac-health compare [--private]"))        Compare latest two historical snapshots")
         print("  \(theme.safetyOrange("mac-health report [--private]"))         Print Markdown report from latest snapshot")
         print("  \(theme.safetyOrange("mac-health help"))                       Show this help")
         print("")

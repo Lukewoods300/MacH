@@ -44,6 +44,17 @@ public struct RedactionContext: Sendable {
 /// see that two rows refer to the same address, and two reports can be diffed.
 public final class RedactionEngine: Sendable {
     private let context: RedactionContext
+    private let localNames: LocalNames
+
+    /// Names found in report sections that can identify an employer, a network or a person.
+    private struct LocalNames: Sendable {
+        var domains: [String] = []
+        var volumes: [String] = []
+    }
+
+    private static let genericVolumes: Set<String> = [
+        "", "-", "data", "macintosh hd", "macintosh hd - data", "recovery"
+    ]
 
     /// Account names that are also ordinary words or paths; only their `/Users/` form is replaced.
     private static let commonWords: Set<String> = [
@@ -68,6 +79,12 @@ public final class RedactionEngine: Sendable {
 
     public init(context: RedactionContext = RedactionContext()) {
         self.context = context
+        self.localNames = LocalNames()
+    }
+
+    private init(context: RedactionContext, localNames: LocalNames) {
+        self.context = context
+        self.localNames = localNames
     }
 
     public func redactString(_ input: String) -> String {
@@ -127,6 +144,23 @@ public final class RedactionEngine: Sendable {
         // 4. Email addresses, before the account name can split them.
         output = replacingMatches(output, "\\b[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}\\b") {
             "<EMAIL:\(self.token($0.lowercased()))>"
+        }
+
+        // Internal domains and their subdomains. After emails, so an address stays one token.
+        for domain in localNames.domains.sorted(by: { $0.count > $1.count }) {
+            let pattern = "(?i)(?<![A-Za-z0-9_.\\-])(?:[A-Za-z0-9_\\-]+\\.)*"
+                + NSRegularExpression.escapedPattern(for: domain)
+                + "(?![A-Za-z0-9_\\-]|\\.[A-Za-z0-9])"
+            output = replacingMatches(output, pattern) { self.placeholder("HOSTNAME", $0) }
+        }
+
+        // Volume names inside paths. Known names first, because they may be followed by prose.
+        for volume in localNames.volumes.sorted(by: { $0.count > $1.count }) {
+            output = output.replacingOccurrences(
+                of: "/Volumes/" + volume, with: "/Volumes/" + placeholder("VOLUME", volume), options: .caseInsensitive)
+        }
+        output = replacingMatches(output, "/Volumes/(?!Macintosh HD(?![^/]))[^/<\\n\"`|:,;]+") {
+            "/Volumes/" + self.placeholder("VOLUME", String($0.dropFirst("/Volumes/".count)))
         }
 
         // 5. Person names.
@@ -227,6 +261,77 @@ public final class RedactionEngine: Sendable {
         return "<IPv6-\(scope):\(token(lower))>\(zone)" + trailing
     }
 
+    private func placeholder(_ kind: String, _ value: String) -> String {
+        "<\(kind):\(token(value.lowercased()))>"
+    }
+
+    /// Replaces names that no text pattern can recognise, using the column they were collected into.
+    private func tokenizeNames(in sections: [DataSection]) -> (sections: [DataSection], names: LocalNames) {
+        var names = LocalNames()
+
+        func hostname(_ value: String) -> String {
+            let lower = value.lowercased()
+            // Loopback, mDNS and reverse-lookup zones are the same on every Mac.
+            if value.hasPrefix("<") || lower.hasPrefix("localhost") || lower == "broadcasthost"
+                || lower == "local" || lower.hasSuffix(".arpa") {
+                return value
+            }
+            // A single label such as "db" is only replaced where it was listed.
+            if lower.contains(".") { names.domains.append(lower) }
+            return placeholder("HOSTNAME", value)
+        }
+
+        // Bluetooth names also appear as audio device names, so collect them before rewriting.
+        var bluetooth = Set<String>()
+        for section in sections where section.key == "peripherals.devices" {
+            for row in section.rows where row.count > 1 && row[0].hasPrefix("Bluetooth") {
+                bluetooth.insert(row[1])
+            }
+        }
+
+        let result = sections.map { section -> DataSection in
+            var copy = section
+            switch section.key {
+            case "network.hosts":
+                copy.rows = section.rows.map { row in
+                    guard let entry = row.first else { return row }
+                    // Trailing comments are free text and are dropped.
+                    let fields = (entry.components(separatedBy: "#").first ?? "")
+                        .split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+                    guard let address = fields.first else { return [""] }
+                    return [([address] + fields.dropFirst().map(hostname)).joined(separator: " ")]
+                }
+            case "network.dns":
+                copy.rows = section.rows.map { row in
+                    guard row.count > 1, row[0] == "Search and resolver domains" else { return row }
+                    return [row[0], row[1].components(separatedBy: ", ").map(hostname).joined(separator: ", ")]
+                }
+            case "storage.volumes":
+                guard let column = section.columns.firstIndex(of: "Name") else { break }
+                copy.rows = section.rows.map { row in
+                    guard column < row.count, !row[column].hasPrefix("<"),
+                          !Self.genericVolumes.contains(row[column].lowercased()) else { return row }
+                    var changed = row
+                    names.volumes.append(row[column])
+                    changed[column] = placeholder("VOLUME", row[column])
+                    return changed
+                }
+            case "peripherals.devices":
+                copy.rows = section.rows.map { row in
+                    guard row.count > 1, row[0].hasPrefix("Bluetooth") || (row[0] == "Audio" && bluetooth.contains(row[1])),
+                          !row[1].hasPrefix("<") else { return row }
+                    var changed = row
+                    changed[1] = placeholder("DEVICE", row[1])
+                    return changed
+                }
+            default:
+                break
+            }
+            return copy
+        }
+        return (result, names)
+    }
+
     private func token(_ value: String) -> String {
         var data = context.salt
         data.append(Data(value.utf8))
@@ -237,6 +342,7 @@ public final class RedactionEngine: Sendable {
     ///
     /// Every string in the encoded report is scrubbed, so a new field cannot be forgotten.
     public func makeAIReadyReport(from report: InspectionReport) -> InspectionReport {
+        let tokenized = tokenizeNames(in: report.sections)
         let engine = RedactionEngine(context: RedactionContext(
             username: context.username,
             homeDirectory: context.homeDirectory,
@@ -245,9 +351,25 @@ public final class RedactionEngine: Sendable {
             hostNames: context.hostNames,
             secrets: context.secrets + report.sensitiveValues,
             salt: context.salt
-        ))
+        ), localNames: tokenized.names)
 
         var input = report
+        input.sections = tokenized.sections
+        // Finding IDs skip the string walk, and some embed a mount point.
+        input.findings = report.findings.map { finding in
+            Finding(
+                id: engine.redactString(finding.id),
+                module: finding.module,
+                title: finding.title,
+                description: finding.description,
+                supportingEvidence: finding.supportingEvidence,
+                sourceCommandOrQuery: finding.sourceCommandOrQuery,
+                relevantPathOrApp: finding.relevantPathOrApp,
+                confidence: finding.confidence,
+                recommendedInvestigation: finding.recommendedInvestigation,
+                severity: finding.severity
+            )
+        }
         input.mode = "ai-ready"
         input.sensitiveValues = []
         input.machineInfo.computerName = "<HOST>"

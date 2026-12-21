@@ -16,7 +16,7 @@
 # Write reports to an explicit destination
 ./build/mac-health scan --ai-ready --output ~/Desktop/mac-health-report
 
-# Compare the latest two historical snapshots
+# Compare the latest two historical snapshots (redacted; add --private for real values)
 ./build/mac-health compare
 
 # Print Markdown report from the latest snapshot

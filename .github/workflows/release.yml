@@ -1,0 +1,27 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches VERSION
+        run: test "$GITHUB_REF_NAME" = "v$(tr -d '[:space:]' < VERSION)"
+      - name: Tests
+        run: .github/scripts/run-annotated.sh ./test.sh
+      - name: Package
+        run: .github/scripts/run-annotated.sh ./package.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.sha256
+          --verify-tag --title "MacH $GITHUB_REF_NAME" --generate-notes
+          --notes "Apple Silicon, macOS 13 or later. Ad-hoc signed and not notarized; see docs/INSTALL.md."

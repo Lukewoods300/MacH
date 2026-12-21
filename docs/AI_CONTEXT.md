@@ -44,7 +44,7 @@ The project also has a CLI and a native SwiftUI viewer. Confirm current targets 
 ## Validation
 - `./build.sh`
 - `./test.sh`
-- SwiftPM equivalents: `swift build` and `swift test`.
+- SwiftPM equivalents: `swift build` and `swift run MacHealthTests` (no XCTest; `swift test` does not run the checks).
 - Use synthetic data for redaction and report tests. Never paste actual machine reports into issues or public logs.
 - Validate both positive and negative cases: allowed command succeeds, disallowed command is rejected, timeout/output limits hold, unsafe paths are blocked, and sensitive values are redacted.
 - A clean scan does not prove a machine is malware-free or fully observable.

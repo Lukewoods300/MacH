@@ -46,7 +46,7 @@ struct StuckModule: InspectionModule {
     }
 }
 
-print("▸ Running MacHealthCore automated validation suite (20 checks)...")
+print("▸ Running MacHealthCore automated validation suite (22 checks)...")
 
 // 1. All commands execute without sudo
 assertTrue(!SafeRunner.allowlistedExecutables.contains("/usr/bin/sudo"), "sudo must never be allowlisted")
@@ -56,7 +56,7 @@ do {
 } catch {
     // expected
 }
-print("  [1/20] PASS: No sudo permitted")
+print("  [1/22] PASS: No sudo permitted")
 
 // 2. No destructive filesystem operations & overwrite protection
 let tempBase = FileManager.default.temporaryDirectory.appendingPathComponent("MacHealthTest-\(UUID().uuidString)")
@@ -70,7 +70,7 @@ do {
 } catch StorageError.fileAlreadyExists {
     // expected
 }
-print("  [2/20] PASS: Overwrite protection enforced")
+print("  [2/22] PASS: Overwrite protection enforced")
 
 // 3. No arbitrary shell command execution
 for forbidden in ["/bin/sh", "/bin/bash", "/bin/zsh", "/usr/bin/osascript"] {
@@ -81,12 +81,12 @@ for forbidden in ["/bin/sh", "/bin/bash", "/bin/zsh", "/usr/bin/osascript"] {
         // expected
     }
 }
-print("  [3/20] PASS: Arbitrary shell execution blocked")
+print("  [3/22] PASS: Arbitrary shell execution blocked")
 
 // 4. No network APIs in SafeRunner allowlist
 assertTrue(!SafeRunner.allowlistedExecutables.contains("/usr/bin/curl"), "curl must not be allowlisted")
 assertTrue(!SafeRunner.allowlistedExecutables.contains("/usr/bin/nc"), "nc must not be allowlisted")
-print("  [4/20] PASS: Network utilities excluded")
+print("  [4/22] PASS: Network utilities excluded")
 
 // 5. Report writes restricted to permitted destinations
 do {
@@ -101,7 +101,7 @@ do {
 } catch StorageError.destinationOutsidePermittedScope {
     // expected
 }
-print("  [5/20] PASS: Write scope strictly bounded")
+print("  [5/22] PASS: Write scope strictly bounded")
 
 // 6. Redaction handles sensitive values
 let ctx = RedactionContext(username: "alice", homeDirectory: "/Users/alice", computerName: "Alice-MacStudio",
@@ -129,7 +129,7 @@ assertTrue(!redacted.contains("AA:BB:CC:DD:EE:FF"), "MAC should be redacted")
 assertTrue(!redacted.contains("550E8400-E29B-41D4-A716-446655440000"), "UUID should be redacted")
 assertTrue(!redacted.contains("ghp_1234567890"), "GitHub token should be redacted")
 assertTrue(!redacted.contains("MIIEpAIBAAKCAQEA"), "Private key should be redacted")
-print("  [6/20] PASS: Redaction engine verified")
+print("  [6/22] PASS: Redaction engine verified")
 
 // 7. JSON remains valid when modules fail
 var failReport = InspectionReport()
@@ -137,7 +137,7 @@ failReport.moduleResults.append(ModuleExecutionResult(module: .network, status: 
 let jsonData = try! JSONReporter().encode(report: failReport)
 let decoded = try! JSONDecoder().decode(InspectionReport.self, from: jsonData)
 assertTrue(decoded.moduleResults.first?.status == .failed, "JSON must remain valid and preserve failed status")
-print("  [7/20] PASS: JSON valid on module failure")
+print("  [7/22] PASS: JSON valid on module failure")
 
 // 8. Missing osquery does not crash
 let noOsqRunner = MockRunner(osqueryPresent: false)
@@ -146,7 +146,7 @@ var r8 = InspectionReport()
 let hwRes8 = HardwareOSModule().run(context: noOsqCtx, report: &r8)
 assertTrue(r8.machineInfo.osqueryAvailable == false, "osqueryAvailable should be false")
 assertTrue(hwRes8.status != .failed, "Hardware module should not fail when osquery is missing")
-print("  [8/20] PASS: Missing osquery handled gracefully")
+print("  [8/22] PASS: Missing osquery handled gracefully")
 
 // 9. Unsupported osquery tables do not crash
 let badOsqRunner = MockRunner(osqueryPresent: true, osqueryErrorMode: true)
@@ -154,7 +154,7 @@ let badOsqCtx = InspectionContext(runner: badOsqRunner)
 var r9 = InspectionReport()
 _ = ApplicationInventoryModule().run(context: badOsqCtx, report: &r9)
 _ = PersistenceModule().run(context: badOsqCtx, report: &r9)
-print("  [9/20] PASS: Unsupported osquery tables handled gracefully")
+print("  [9/22] PASS: Unsupported osquery tables handled gracefully")
 
 // 10. File traversal respects scope and depth limits (TargetedHashingModule)
 let modDir = tempBase.appendingPathComponent("mods")
@@ -168,7 +168,7 @@ let hashRes = TargetedHashingModule().run(context: InspectionContext(config: has
 assertTrue(hashRes.status == .completed || hashRes.status == .partial, "Targeted hashing should complete")
 assertTrue(r10.targetedHashes.entries.count == 1, "Should hash example-mod.jar")
 assertTrue(r10.targetedHashes.entries.first?.sha256.count == 64, "SHA-256 hex length should be 64")
-print("  [10/20] PASS: Bounded file traversal & SHA-256 verified")
+print("  [10/22] PASS: Bounded file traversal & SHA-256 verified")
 
 // 11. Historical comparisons identify additions and removals
 var baseSnap = InspectionReport(generatedAt: "2026-01-01T00:00:00Z")
@@ -178,7 +178,7 @@ currSnap.applications = [AppEntry(name: "NewApp", bundleIdentifier: "com.new", v
 let diff = SnapshotManager(storage: storage).compare(baseline: baseSnap, current: currSnap)
 assertTrue(diff.addedApplications.count == 1 && diff.addedApplications.first?.name == "NewApp", "Added app detected")
 assertTrue(diff.removedApplications.count == 1 && diff.removedApplications.first?.name == "OldApp", "Removed app detected")
-print("  [11/20] PASS: Snapshot comparison verified")
+print("  [11/22] PASS: Snapshot comparison verified")
 
 // 12. Reports distinguish confirmed evidence from inferences & never claim malware-free
 var r12 = InspectionReport()
@@ -188,7 +188,7 @@ let md12 = MarkdownReporter().render(report: r12)
 assertTrue(md12.contains("[CONFIRMED]"), "Markdown must include CONFIRMED tag")
 assertTrue(md12.contains("[INFERRED]"), "Markdown must include INFERRED tag")
 assertTrue(md12.contains("does **not** certify that the machine is malware-free"), "Markdown must include safety disclaimer")
-print("  [12/20] PASS: Confidence classification & disclaimer verified")
+print("  [12/22] PASS: Confidence classification & disclaimer verified")
 
 // 13. Leaks seen in a real 1.0.0 report: warnings skipped, IPv6 tails left behind, clock times eaten
 let engine13 = RedactionEngine(context: Fixture.context)
@@ -202,7 +202,7 @@ for forbidden in ["jdoe", "Jane", "C02FAKE12345", "DoeFamilyWiFi", "jane.doe@exa
     assertTrue(!md13.contains(forbidden), "Markdown leaks \(forbidden)")
 }
 assertTrue(redacted13.moduleResults[1].warnings[0].contains("~/Library/Caches"), "Module warnings must be redacted")
-print("  [13/20] PASS: Whole-report redaction has no field-level gaps")
+print("  [13/22] PASS: Whole-report redaction has no field-level gaps")
 
 // 14. Redaction keeps what is diagnostic
 for kept in ["01/10/2026, 14:05:33", "151.1.93.136", "1.0.0.6", "1.1.1.1", "127.0.0.1", "IPv4-private",
@@ -215,7 +215,7 @@ assertTrue(first != engine13.redactString("10.0.0.6"), "Different values must gi
 assertTrue(engine13.redactString("std::vector at 09:05:07") == "std::vector at 09:05:07", "No false IPv6 matches")
 assertTrue(engine13.redactString("/Users/bob/x").contains("<OTHER-USER:"), "Other accounts are redacted")
 assertTrue(!engine13.redactString("Bob\u{2019}s iPhone").contains("Bob"), "Possessive device names are redacted")
-print("  [14/20] PASS: Stable placeholders, versions and times preserved")
+print("  [14/22] PASS: Stable placeholders, versions and times preserved")
 
 // 15. Dual-use tools are pinned to their read-only forms
 let policy = SafeRunner()
@@ -233,7 +233,7 @@ for (path, arguments) in mutating {
         // expected
     }
 }
-print("  [15/20] PASS: Mutating invocations rejected")
+print("  [15/22] PASS: Mutating invocations rejected")
 
 // 16. Timeouts and oversized output never hang
 let timed = SafeRunner(additionalAllowlistForTesting: ["/bin/sleep", "/usr/bin/yes"])
@@ -244,14 +244,14 @@ let flood = try! timed.run(executablePath: "/usr/bin/yes", arguments: [], timeou
 assertTrue(flood.timedOut && flood.truncated, "yes should be capped and timed out")
 assertTrue(flood.stdout.utf8.count <= SafeRunner.maxOutputBytes, "Output cap holds")
 assertTrue(Date().timeIntervalSince(began) < 10, "Timed-out commands must return promptly")
-print("  [16/20] PASS: Command timeouts and output cap")
+print("  [16/22] PASS: Command timeouts and output cap")
 
 // 17. A stuck collector is abandoned and reported
 let stuck = InspectionEngine(modules: [StuckModule()], budgetOverride: 1).runScan(selectedModules: [.network])
 let stuckResult = stuck.moduleResults.first { $0.module == .network }
 assertTrue(stuckResult?.status == .failed, "Stuck collector should be marked failed")
 assertTrue(stuckResult?.errors.first?.hasPrefix("unavailable:") == true, "Reason should be stated")
-print("  [17/20] PASS: Collector watchdog")
+print("  [17/22] PASS: Collector watchdog")
 
 // 18. Parsers
 let sockets = Parsers.lsofFields("p42\ncBrave Browser Helper\nf7\nPTCP\nn*:8080\nTST=LISTEN\nf8\nPUDP\nn10.0.0.2:5000->10.0.0.3:443\n")
@@ -273,7 +273,7 @@ assertTrue(history.count == 2 && history[0].version == "14.3", "History is newes
 assertTrue(Parsers.diagnosticProcessName("Some-App-2026-01-02-101010.ips") == "Some-App", "report name")
 assertTrue(Parsers.isVersion("13.5", olderThan: "13.7.8") && !Parsers.isVersion("14.0", olderThan: "13.7.8"), "version compare")
 assertTrue(Parsers.machOArchitecture([0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00, 0x00, 0x01]) == "arm64", "thin arm64")
-print("  [18/20] PASS: Parsers")
+print("  [18/22] PASS: Parsers")
 
 // 19. Findings are ranked, and 1.0.0 snapshots still load
 let analyzed = Fixture.report()
@@ -289,7 +289,7 @@ let legacy = """
 """
 let old = try! JSONDecoder().decode(InspectionReport.self, from: Data(legacy.utf8))
 assertTrue(old.sections.isEmpty, "Legacy snapshot decodes")
-print("  [19/20] PASS: Ranked findings and legacy snapshots")
+print("  [19/22] PASS: Ranked findings and legacy snapshots")
 
 // 20. Volatile data is isolated, and the documented example matches the renderer
 var later = Fixture.report()
@@ -322,7 +322,57 @@ if let destination = ProcessInfo.processInfo.environment["MACH_WRITE_EXAMPLE"] {
 if let expected = try? String(contentsOf: example, encoding: .utf8) {
     assertTrue(expected == md13, "docs/examples/report-after.md is stale; regenerate with MACH_WRITE_EXAMPLE")
 }
-print("  [20/20] PASS: Diffable output and documented example")
+print("  [20/22] PASS: Diffable output and documented example")
+
+// 21. Internal hostnames, volume names and Bluetooth names are withheld, in reports and in diffs
+var named = InspectionReport(generatedAt: Fixture.time)
+named.sections = [
+    Fixture.section("network.hosts", .network, "Custom /etc/hosts entries", ["Entry"],
+                    [["10.1.2.3 intranet.acmecorp.example gitbox # payroll box"], ["127.0.0.1 localhost.localdomain"]],
+                    source: "/etc/hosts"),
+    Fixture.section("network.dns", .network, "DNS", ["Property", "Value"],
+                    [["Search and resolver domains", "acmecorp.example, local, 254.169.in-addr.arpa"]],
+                    source: "/usr/sbin/scutil --dns"),
+    Fixture.section("storage.volumes", .storage, "Volumes",
+                    ["Mount point", "Name", "Format", "Size", "Free", "Free (%)", "Internal"],
+                    [["/System/Volumes/Data", "Data", "APFS", "2.0 TB", "900 GB", "45", "yes"],
+                     ["/Volumes/Acme Payroll", "Acme Payroll", "APFS", "1.0 TB", "40 GB", "4", "yes"]],
+                    source: "URL volume resource values"),
+    Fixture.section("peripherals.devices", .peripherals, "Displays and attached devices", ["Type", "Name", "Detail"],
+                    [["Audio", "Grandpa Speaker", "default output"], ["Bluetooth (connected)", "Grandpa Speaker", "Speaker"],
+                     ["USB", "Portable SSD", "Example Vendor"]],
+                    source: "system_profiler")
+]
+named.rawEvidence = ["note": "see wiki.acmecorp.example and /Volumes/Acme Payroll/q4.xlsx"]
+named.findings = FindingsAnalyzer().analyze(named)
+let engine21 = RedactionEngine(context: Fixture.context)
+let redacted21 = engine21.makeAIReadyReport(from: named)
+let output21 = String(decoding: try! JSONReporter().encode(report: redacted21), as: UTF8.self)
+    .replacingOccurrences(of: "\\/", with: "/") + MarkdownReporter().render(report: redacted21)
+for forbidden in ["acmecorp", "gitbox", "payroll", "Acme Payroll", "Grandpa"] {
+    assertTrue(output21.range(of: forbidden, options: .caseInsensitive) == nil, "Report leaks \(forbidden)")
+}
+for kept in ["<HOSTNAME:", "<VOLUME:", "<DEVICE:", "STO-002-/Volumes/<VOLUME:", "localhost.localdomain",
+             "254.169.in-addr.arpa", "Portable SSD", "/System/Volumes/Data"] {
+    assertTrue(output21.contains(kept), "Report should contain \(kept)")
+}
+print("  [21/22] PASS: Network, volume and device names withheld")
+
+var renamed = named
+renamed.sections[0].rows.append(["10.1.2.4 vault.acmecorp.example"])
+let manager22 = SnapshotManager(storage: storage)
+let diff22 = manager22.compare(baseline: named, current: renamed, redactedBy: engine21)
+assertTrue(diff22.sectionChanges.count == 1, "Only the added row should differ: \(diff22.sectionChanges)")
+assertTrue(!diff22.sectionChanges.joined().contains("acmecorp"), "Redacted diff leaks a hostname")
+assertTrue(!diff22.sectionChanges.joined().contains("10.1.2.4"), "Redacted diff leaks an address")
+assertTrue(manager22.compare(baseline: named, current: renamed, redactedBy: nil).sectionChanges.joined().contains("vault.acmecorp.example"),
+           "A private diff keeps real values")
+print("  [22/22] PASS: Snapshot comparison is redacted")
+
+// The version is stated once in VERSION and must match what reports claim.
+let declared = try! String(contentsOf: repoRoot.appendingPathComponent("VERSION"), encoding: .utf8)
+    .trimmingCharacters(in: .whitespacesAndNewlines)
+assertTrue(InspectionReport().toolVersion == declared, "toolVersion does not match the VERSION file")
 
 try? FileManager.default.removeItem(at: tempBase)
-print("✔ ALL 20 VALIDATION CHECKS PASSED")
+print("✔ ALL 22 VALIDATION CHECKS PASSED")

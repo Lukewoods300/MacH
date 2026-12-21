@@ -5,6 +5,18 @@
 - Xcode Command Line Tools (`xcode-select --install`) or Xcode
 - Optional: `osqueryi` (detected automatically at `/usr/local/bin/osqueryi` or `/opt/homebrew/bin/osqueryi`; not required)
 
+## Download a Release
+Download `MacH-<version>-macos-arm64.zip` and its `.sha256` file from the [releases page](https://github.com/Lukewoods300/MacH/releases), then:
+```bash
+shasum -a 256 -c MacH-*.zip.sha256
+unzip MacH-*.zip
+```
+Releases are ad-hoc signed and not notarized, so macOS blocks them on first launch. After the checksum passes, remove the quarantine flag:
+```bash
+xattr -dr com.apple.quarantine MacH-*-macos-arm64
+```
+Keep `mac-health` and `libMacHealthCore.dylib` in the same folder.
+
 ## Build from Source
 ```bash
 ./build.sh
