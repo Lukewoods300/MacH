@@ -26,12 +26,14 @@
 ./build/mac-health scan --no-color
 ```
 
-## SwiftUI Viewer (Dark-Mode Orange & Black DORFic)
+## SwiftUI Viewer (DORFic)
 Launch the native companion `.app` bundle:
 ```bash
 open ./build/MacHealthViewer.app
 ```
-Click **RUN INSPECTION** to execute all modules locally and inspect telemetry, security posture, applications, persistence, network listeners, findings, and the AI-ready redacted Markdown preview.
+Click **RUN INSPECTION** (Command-R) to execute all modules locally and inspect telemetry, security posture, applications, persistence, network listeners, findings, and the AI-ready redacted Markdown preview. **COPY AI REPORT** in the top bar copies the redacted Markdown from any view.
+
+The banner art, margin micro-text and rail sketch are decorative. They are generated locally from fixed seeds and never contain report data.
 
 ## Default Storage Locations
 All reports, snapshots, logs, and optional configuration (`config.json`) are stored locally under:
