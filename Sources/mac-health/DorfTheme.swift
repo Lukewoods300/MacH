@@ -9,7 +9,7 @@ struct DorfTheme {
         self.useColor = !noColorFlag && !envNoColor
     }
 
-    // 24-bit ANSI Dark-Mode Orange & Black DORFic palette
+    // 24-bit ANSI DORFic palette, tuned for dark terminals
     private func fg(_ r: Int, _ g: Int, _ b: Int, _ text: String) -> String {
         guard useColor else { return text }
         return "\u{001B}[38;2;\(r);\(g);\(b)m\(text)\u{001B}[0m"
@@ -27,12 +27,21 @@ struct DorfTheme {
     func titaniumGray(_ text: String) -> String { fg(142, 151, 164, text) }      // #8E97A4
     func steelBorder(_ text: String) -> String { fg(72, 82, 98, text) }
 
+    /// Carbon text on an orange plate. Falls back to brackets without color.
+    private func plate(_ text: String) -> String {
+        guard useColor else { return "[\(text)]" }
+        return "\u{001B}[1;48;2;255;90;0;38;2;23;18;15m \(text) \u{001B}[0m"
+    }
+
+    private func hazard(_ width: Int) -> String {
+        safetyOrange(String(repeating: "▞", count: width))
+    }
+
     func banner() -> String {
-        let top = steelBorder("┌──────────────────────────────────────────────────────────────────────┐")
-        let title = steelBorder("│ ") + safetyOrange("MAC HEALTH INSPECTOR") + titaniumGray(" // ") + emberAmber("DORFIC TELEMETRY CONSOLE v1.0") + steelBorder("            │")
-        let sub = steelBorder("│ ") + titaniumGray("LOCAL-ONLY · READ-ONLY · UNPRIVILEGED · ZERO NETWORK") + steelBorder("                 │")
-        let bot = steelBorder("└──────────────────────────────────────────────────────────────────────┘")
-        return [top, title, sub, bot].joined(separator: "\n")
+        let title = plate("MACH") + " " + phosphorWhite("MAC HEALTH INSPECTOR")
+            + titaniumGray(" // ") + emberAmber("v\(InspectionReport().toolVersion)")
+        let sub = titaniumGray("LOCAL-ONLY · READ-ONLY · UNPRIVILEGED · ZERO NETWORK")
+        return [hazard(72), title, sub, hazard(72)].joined(separator: "\n")
     }
 
     func progressBar(completed: Int, total: Int, width: Int = 24) -> String {
@@ -55,6 +64,6 @@ struct DorfTheme {
     }
 
     func sectionHeader(_ title: String) -> String {
-        "\n" + safetyOrange("▸ \(title.uppercased())") + "\n" + steelBorder(String(repeating: "─", count: 72))
+        "\n" + safetyOrange("▞▞ \(title.uppercased())") + "\n" + steelBorder(String(repeating: "─", count: 72))
     }
 }

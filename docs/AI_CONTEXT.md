@@ -60,7 +60,7 @@ Status labels: **VERIFIED** means the path exists in the inspected branch. This 
 |---|---|---|
 | Package/build | `Package.swift`, `build.sh`, `test.sh` | Confirm target membership, platform, build flags, and actual test invocation. |
 | CLI entry | `Sources/mac-health/main.swift` | Trace argument parsing, configuration, orchestration, output selection, and exit behavior. |
-| Native viewer | `Sources/MacHealthViewer/main.swift`, `DorfDesignSystem.swift` | Keep viewer behavior separate from collection/security guarantees. |
+| Native viewer | `Sources/MacHealthViewer/`: `main.swift` (bootstrap), `InspectorViewModel.swift`, `DorfShell.swift` (frame), `DorfScreens.swift` (tables and views), `DorfDesignSystem.swift` (tokens and textures), `DorfArt.swift` (decorative art) | Keep viewer behavior separate from collection/security guarantees. Decorative art must never read report data. |
 | Inspection orchestration | `Sources/MacHealthCore/Engine/InspectionEngine.swift` | Trace module registration/order, error and partial-result handling, and normalization. |
 | Inspection modules | `Sources/MacHealthCore/Modules/` | Includes hardware/OS, application/file inventory, browser extensions, backup, code signing, dev environment, diagnostics, network exposure, performance, peripherals, persistence, security posture, storage health, targeted hashing, parsers, and shared inspection/probe abstractions. |
 | Execution boundary | `Sources/MacHealthCore/Security/SafeRunner.swift` | Security-sensitive. Verify executable allowlist, argument handling, timeout, output caps, and failure behavior. |

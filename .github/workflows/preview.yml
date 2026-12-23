@@ -1,0 +1,22 @@
+name: UI preview (temporary)
+on:
+  push:
+    branches: ["tmp/ui-preview"]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: .github/scripts/run-annotated.sh ./build.sh
+      - name: Render
+        run: |
+          mkdir -p shots
+          .github/scripts/run-annotated.sh swiftc -target arm64-apple-macosx13.0 -sdk "$(xcrun --show-sdk-path)" -I build -L build -lMacHealthCore -framework SwiftUI -framework AppKit -Xlinker -rpath -Xlinker "$PWD/build" -o build/preview $(ls Sources/MacHealthViewer/*.swift | grep -v '/main.swift') .preview/main.swift
+          ./build/preview shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
